@@ -15,7 +15,10 @@ this repository and not under its licence.
 |---|---|
 | `gio.s` | The API (ca65). Any Apple ][, ][+, //e or IIgs with 48K, no DOS, ProDOS or ROM calls, assembles at any address (see below), two zero page bytes, put back. |
 | `gio-bas.s`, `gio-bas.cfg` | `GIO.BAS.DRV`, the API for Applesoft at `$9100`: every entry a `CALL`, arguments and answers by `POKE` and `PEEK`. |
+| `acme/` | The same files for [ACME](https://sourceforge.net/projects/acme-crossass/): `gio.a`, `gio-bas.a`, `gio-starter.a`. They assemble to the same bytes as the ca65 files. |
+| `merlin32/` | The same files for [Merlin 32](https://www.brutaldeluxe.fr/products/crossdevtools/merlin/): `gio.s`, `gio-bas.s`, `gio-starter.s`. |
 | `examples/gio-demo.bas` | `GIO.DEMO`, an Applesoft program that uses each entry of `GIO.BAS.DRV`. |
+| `examples/gio-starter.s`, `gio-starter.cfg` | `GIO.STARTER` (GEM GRAB), a short game in 6502 that uses the API as a game should: find the adapter, ask A (Apple joystick) or J (Joyport), set that mode, read the stick each frame and act on the direction and buttons, and give the adapter its mode back on the way out. A BIN at `$6000`. |
 
 ## Build
 
@@ -23,19 +26,34 @@ With [cc65](https://cc65.github.io/) (ca65 and ld65):
 
 ```
 ca65 gio-bas.s -o gio-bas.o && ld65 -C gio-bas.cfg -o GIO.BAS.DRV gio-bas.o
+ca65 -I . examples/gio-starter.s -o gio-starter.o && ld65 -C examples/gio-starter.cfg -o GIO.STARTER gio-starter.o
 ```
 
-In your own program, `.include "gio.s"` (or assemble it and link the object). The Merlin-32 and
-ACME versions come with the first release.
+In your own program, `.include "gio.s"` (or assemble it and link the object).
+
+With ACME, in the `acme` folder (ACME looks for `!source` files in the folder it runs in):
+
+```
+acme -f plain -o GIO.BAS.DRV gio-bas.a
+acme -f plain -o GIO.STARTER gio-starter.a
+```
+
+In your own program, `!source "gio.a"`; define a build choice (`GIO_READ_ONLY = 1`) before it.
+
+With Merlin 32, in the `merlin32` folder: `Merlin32 . gio-bas.s` (and `gio-starter.s`). In your own
+program, `PUT gio.s`. Merlin 32 can't test whether a name is defined, so define all three first:
+`GIO_ZP EQU $06`, `GIO_READ_ONLY EQU 0` and `GIO_NO_4WAY EQU 0` (1 leaves that part out).
+
+The ACME and Merlin 32 files are made from the ca65 ones, so the three always match.
 
 **Build choices** (define before the `.include`):
 
 | Define | What it leaves out | Bytes |
 |---|---|---|
-| (none) | nothing | 836 |
-| `GIO_NO_4WAY = 1` | the 4-direction filter | 767 |
-| `GIO_READ_ONLY = 1` | `gio_probe`, `gio_setmode` and the link (no zero page) | 358 |
-| both | | 289 |
+| (none) | nothing | 887 |
+| `GIO_NO_4WAY = 1` | the 4-direction filter | 822 |
+| `GIO_READ_ONLY = 1` | `gio_probe`, `gio_setmode` and the link (no zero page) | 409 |
+| both | | 344 |
 
 ## Changing the origin
 
