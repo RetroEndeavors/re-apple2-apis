@@ -12,6 +12,8 @@
 ; so HIMEM: 37120 puts that buffer at $9100-$94FF, under GIO.BAS.DRV, and BLOAD
 ; stops with NO BUFFERS AVAILABLE.  $8D00 leaves the buffer at $8D00-$8FFF.
 ; DOS 3.3 doesn't mind either way; 36096 works under both.
+; Built elsewhere, keep gio.s's two paddle loops within a page (see gio.s):
+; the build stops with a message if one crosses.
 ; Every entry is a CALL; arguments and answers are PEEK / POKE bytes, so
 ; it needs no & vector and no zero page beyond the API's own two bytes.
 ;
