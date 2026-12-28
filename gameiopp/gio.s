@@ -39,6 +39,7 @@
 ;   gio_setmode       A = GIO_MODE_xxx                  C clear = done
 ;   gio_read          the controller chosen in gio_input -> A = bits, X = direction 0-8
 ;   gio_read_joyport  X = 0 stick 1, 1 stick 2          -> A = bits
+;   gio_read_joy4     X = 0 stick 1, 1 stick 2          -> A = bits, X = direction (4, the quickest)
 ;   gio_read_apple    joystick on PDL0/PDL1 + buttons   -> A = bits, X/Y = axes
 ;   gio_read_paddle   X = 0-3                           -> Y = value, as PDL(X)
 ;   gio_which         which Apple (gio_machine)
@@ -158,37 +159,6 @@ gio_read_paddle:
 @end:   rts
 
 ; ===========================================================================
-; gio_read_joyport: X = 0 (stick 1) or 1 (stick 2) -> A = GIO_ bits
-; Works with a Game I/O++ in "mode atari" and with a real Joyport switched
-; to Atari. All 8 directions; gio_read applies the 4-way filter. ~85 cycles.
-; ===========================================================================
-gio_read_joyport:
-        lda AN0_OFF,x           ; AN0 off = stick 1, on = stick 2
-        lda AN1_OFF             ; AN1 off: PB1 left, PB2 right
-        lda PB0                 ; fire           (Joyport lines: 0 = pressed)
-        asl a
-        ror gio_t
-        lda PB1                 ; left
-        asl a
-        ror gio_t
-        lda PB2                 ; right
-        asl a
-        ror gio_t
-        lda AN1_OFF+1           ; AN1 on: PB1 up, PB2 down
-        lda PB1                 ; up (4 cycles after the switch, as Boulder Dash)
-        asl a
-        ror gio_t
-        lda PB2                 ; down
-        asl a
-        ror gio_t               ; bits 7-3 = down up right left fire, 1 = released
-        lda gio_t
-        eor #$FF                ; 1 = pressed
-        lsr a
-        lsr a
-        lsr a                   ; bits 4-0 = down up right left fire = GIO_ bits
-        rts
-
-; ===========================================================================
 ; gio_read_apple: Apple joystick -> A = GIO_ bits, X = gio_x, Y = gio_y
 ; Both axes are timed in one loop (about half the time of two PDL() reads);
 ; the directions come from GIO_AXIS_LO/HI. Use gio_read_paddle for values
@@ -263,31 +233,101 @@ gio_read_apple:
 :       rts
 
 ; ===========================================================================
+; gio_read_joyport: X = 0 (stick 1) or 1 (stick 2) -> A = GIO_ bits
+; Works with a Game I/O++ in "mode atari" and with a real Joyport switched
+; to Atari. All 8 directions; gio_read applies the 4-way filter. X and Y
+; are kept. 61 to 66 cycles with the JSR.
+; ===========================================================================
+gio_read_joyport:
+        lda AN0_OFF,x           ; AN0 off = stick 1, on = stick 2
+        lda AN1_OFF             ; AN1 off: PB1 left, PB2 right
+        lda #0                  ; (Joyport lines: 0 = pressed)
+        bit PB0                 ; fire
+        bmi :+
+        ora #GIO_FIRE
+:       bit PB1                 ; left
+        bmi :+
+        ora #GIO_LEFT
+:       bit PB2                 ; right
+        bmi :+
+        ora #GIO_RIGHT
+:       bit AN1_OFF+1           ; AN1 on: PB1 up, PB2 down
+        bit PB1                 ; up (4 cycles after the switch, as Boulder Dash)
+        bmi :+
+        ora #GIO_UP
+:       bit PB2                 ; down
+        bmi :+
+        ora #GIO_DOWN
+:       rts
+
+; ===========================================================================
+; gio_read_joy4: X = 0 (stick 1) or 1 (stick 2) -> A = GIO_ bits with one
+; direction at most, X = that direction (0 none, 1 up, 3 right, 5 down,
+; 7 left), Y kept. As Boulder Dash reads the Joyport: left, right, up, down
+; are looked at in that order and the first one held wins, so it is the
+; quickest read: 43 to 65 cycles with the JSR. For a game on a grid that
+; wants 4 directions and speed; gio_read with gio_4way turns corners better
+; (the axis pressed most recently wins).
+; ===========================================================================
+gio_read_joy4:
+        lda AN0_OFF,x           ; AN0 off = stick 1, on = stick 2
+        lda AN1_OFF             ; AN1 off: PB1 left, PB2 right
+        lda PB0                 ; fire: bit 7 = 0 pressed
+        asl a                   ; C = 1 released
+        lda #0
+        rol a
+        eor #GIO_FIRE           ; A = GIO_FIRE if pressed
+        bit PB1
+        bpl @left
+        bit PB2
+        bpl @right
+        bit AN1_OFF+1           ; AN1 on: PB1 up, PB2 down
+        bit PB1                 ; (4 cycles after the switch, as Boulder Dash)
+        bpl @up
+        bit PB2
+        bpl @down
+        ldx #0
+        rts
+@left:  ora #GIO_LEFT
+        ldx #7
+        rts
+@right: ora #GIO_RIGHT
+        ldx #3
+        rts
+@up:    ora #GIO_UP
+        ldx #1
+        rts
+@down:  ora #GIO_DOWN
+        ldx #5
+        rts
+
+; ===========================================================================
 ; gio_read: reads the controller gio_input names.
-;   -> A = GIO_ bits (4-way filtered if gio_4way), X = direction 0-8:
+;   -> A = GIO_ bits (4-way filtered if gio_4way), Y = the same bits,
+;      X = direction 0-8:
 ;      0 none, 1 up, 2 up-right, 3 right, 4 down-right, 5 down,
 ;      6 down-left, 7 left, 8 up-left (for Applesoft's ON X GOTO).
 ; ===========================================================================
 gio_read:
         ldx gio_input
-        beq @apple
-        dex                     ; stick 1 -> 0, stick 2 -> 1
-        jsr gio_read_joyport
+        bne @joy
+        jsr gio_read_apple
         jmp @got
-@apple: jsr gio_read_apple
+@joy:   dex                     ; stick 1 -> 0, stick 2 -> 1
+        jsr gio_read_joyport
 @got:
 .ifndef GIO_NO_4WAY
         ldx gio_4way
         beq @dir
         jsr gio_four
 .endif
-@dir:   pha
+@dir:   tay                     ; the bits, kept in Y
         lsr a
         and #$0F                ; left right up down
         tax
         lda gio_dirs,x
         tax
-        pla
+        tya
         rts
 
 gio_dirs:       .byte 0, 7, 3, 0, 1, 8, 2, 1, 5, 6, 4, 5, 0, 7, 3, 0
@@ -296,13 +336,13 @@ gio_dirs:       .byte 0, 7, 3, 0, 1, 8, 2, 1, 5, 6, 4, 5, 0, 7, 3, 0
 ; 4-way: on a diagonal, the axis pressed most recently wins (turning a
 ; corner works); a diagonal held on keeps the direction it gave last time.
 gio_four:
-        sta gio_t
+        tax                     ; the bits, kept in X
         and #GIO_UP | GIO_DOWN
         beq @one
-        lda gio_t
+        txa
         and #GIO_LEFT | GIO_RIGHT
         beq @one
-        lda gio_prev_raw
+        lda gio_prev_raw        ; a diagonal: which axis is new?
         and #GIO_UP | GIO_DOWN
         beq @v                  ; vertical wasn't held: it is the new one
         lda gio_prev_raw
@@ -311,15 +351,17 @@ gio_four:
         lda gio_prev_out        ; both held before: keep last time's axis
         and #GIO_UP | GIO_DOWN
         bne @v
-@h:     lda #<~(GIO_UP | GIO_DOWN)
-        bne @mask
-@v:     lda #<~(GIO_LEFT | GIO_RIGHT)
-        bne @mask
-@one:   lda #$FF
-@mask:  and gio_t
-        sta gio_prev_out
-        ldx gio_t
+@h:     txa
+        and #<~(GIO_UP | GIO_DOWN)
+        bne @set                ; (never 0: left or right is held)
+@v:     txa
+        and #<~(GIO_LEFT | GIO_RIGHT)
+@set:   sta gio_prev_out
         stx gio_prev_raw
+        rts
+@one:   stx gio_prev_raw        ; not a diagonal: as it is
+        stx gio_prev_out
+        txa
         rts
 .endif
 
