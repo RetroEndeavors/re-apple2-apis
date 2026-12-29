@@ -3,8 +3,6 @@
 * ---------------------------------------------------------------------------
 * gio-bas.s - the Game I/O++ API for Applesoft BASIC (ca65)
 *
-*   *** Preliminary: the calls may still change before the first release. ***
-*
 * Copyright (c) 2026 Patrick Montelo. SPDX-License-Identifier: MIT
 * (published with its LICENSE in github.com/RetroEndeavors/re-apple2-apis)
 *

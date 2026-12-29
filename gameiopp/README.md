@@ -4,8 +4,7 @@ For Apple II programs that read controllers through a Retro Endeavors Game I/O++
 without one: the same calls read an Apple joystick, Apple paddles, a Sirius Joyport (Atari
 sticks) or the adapter, find out whether a Game I/O++ is in the game socket, and change its mode.
 
-**Preliminary:** the calls may still change before the first release. The adapter side needs
-firmware 0.9.15 or later.
+The adapter side needs firmware 0.9.15 or later.
 
 The developer guide, which explains every call, the bits and directions, the modes and the link,
 is on the Game I/O++ page at [retroendeavors.com](https://retroendeavors.com). It is not part of
