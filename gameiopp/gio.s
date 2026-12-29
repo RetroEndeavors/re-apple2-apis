@@ -1,7 +1,6 @@
 ; ---------------------------------------------------------------------------
 ; gio.s - Game I/O++ developer API for the 6502 (ca65)
 ;
-;   *** Preliminary: the calls may still change before the first release. ***
 ;   Card side: firmware 0.9.15 or later. The developer guide is on the
 ;   Game I/O++ page at retroendeavors.com.
 ;
